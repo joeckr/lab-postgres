@@ -14,16 +14,16 @@ jobs:
   betterleaks:
     permissions:
       contents: read
-    uses: joeckr/ci-templates/.github/workflows/betterleaks.yml@b7d7254b4894c0ab3673e08e565c84e393e00679  # v1.25.1
+    uses: joeckr/ci-templates/.github/workflows/betterleaks.yml@6e5dd39bfebade2f98d6972e9b428a32ceb18f9b  # v1.25.2
   trivy-config:
     permissions:
       contents: read
       security-events: write  # required to upload SARIF results to GitHub Advanced Security
-    uses: joeckr/ci-templates/.github/workflows/trivy-config.yml@b7d7254b4894c0ab3673e08e565c84e393e00679  # v1.25.1
+    uses: joeckr/ci-templates/.github/workflows/trivy-config.yml@6e5dd39bfebade2f98d6972e9b428a32ceb18f9b  # v1.25.2
     with:
       scan-ref: 'deploy'
   zizmor:
     permissions:
       contents: read
       security-events: write  # required to upload SARIF results to GitHub Advanced Security
-    uses: joeckr/ci-templates/.github/workflows/zizmor.yml@b7d7254b4894c0ab3673e08e565c84e393e00679  # v1.25.1
+    uses: joeckr/ci-templates/.github/workflows/zizmor.yml@6e5dd39bfebade2f98d6972e9b428a32ceb18f9b  # v1.25.2

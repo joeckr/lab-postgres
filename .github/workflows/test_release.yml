@@ -13,7 +13,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: joeckr/ci-templates/.github/workflows/push-helm-ghcr.yml@b7d7254b4894c0ab3673e08e565c84e393e00679  # v1.25.1
+    uses: joeckr/ci-templates/.github/workflows/push-helm-ghcr.yml@6e5dd39bfebade2f98d6972e9b428a32ceb18f9b  # v1.25.2
     with:
       charts-dir: 'deploy/helm'
       dry-run: true
@@ -21,7 +21,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: joeckr/ci-templates/.github/workflows/push-tofu-ghcr.yml@b7d7254b4894c0ab3673e08e565c84e393e00679  # v1.25.1
+    uses: joeckr/ci-templates/.github/workflows/push-tofu-ghcr.yml@6e5dd39bfebade2f98d6972e9b428a32ceb18f9b  # v1.25.2
     with:
       platform: 'proxmox'
       subpath: 'lxc'
@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: joeckr/ci-templates/.github/workflows/push-tofu-ghcr.yml@b7d7254b4894c0ab3673e08e565c84e393e00679  # v1.25.1
+    uses: joeckr/ci-templates/.github/workflows/push-tofu-ghcr.yml@6e5dd39bfebade2f98d6972e9b428a32ceb18f9b  # v1.25.2
     with:
       platform: 'proxmox'
       subpath: 'oci'
@@ -44,7 +44,7 @@ jobs:
   release:
     permissions:
       contents: write
-    uses: joeckr/ci-templates/.github/workflows/semantic.yml@b7d7254b4894c0ab3673e08e565c84e393e00679  # v1.25.1
+    uses: joeckr/ci-templates/.github/workflows/semantic.yml@6e5dd39bfebade2f98d6972e9b428a32ceb18f9b  # v1.25.2
     with:
       chart-path: 'deploy/helm'
       dry-run: true
