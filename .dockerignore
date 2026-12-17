@@ -1,0 +1,12 @@
+.git
+.github
+deploy
+docs
+rendered.yaml
+*.log
+.DS_Store
+compose.yml
+mise.toml
+hk.pkl
+README.md
+LICENSE
