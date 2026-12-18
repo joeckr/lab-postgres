@@ -1,10 +1,10 @@
 # Documentation
 
-Detailed documentation for this lab service skeleton lives in this directory, keeping the root [`README.md`](../README.md) focused on a high-level overview and quick start.
+Detailed documentation for `lab-postgres` lives in this directory, keeping the root [`README.md`](../README.md) focused on a high-level overview and quick start.
 
 ## Contents
 
-- [Deployment Methods](deployment.md) — Local Compose, Kubernetes (Helm), Proxmox VE LXC (OpenTofu + Ansible rendering Helm to Quadlet `.kube`), and extending `deploy/` with additional targets.
-- [GitOps (Flux CD & External Secrets)](gitops.md) — Reconciling Helm and Proxmox LXC (`tofu-controller` + Ansible runner) with Flux CD and ESO secret injection.
-- [Security & Hardened Architecture](security.md) — Kubernetes Pod Security Standards (`restricted`), compliance matrix, hardened Podman setup, and unprivileged LXC defaults.
-- [Testing & Validation](testing.md) — End-to-end validation workflow across Compose, Podman Play Kube, live Kubernetes clusters, and OpenTofu.
+- [Deployment Methods](deployment.md) — Kubernetes via Helm (OCI and local) and local Compose.
+- [GitOps (Flux CD & External Secrets)](gitops.md) — Reconciling the OCI Helm chart with Flux CD and injecting credentials via External Secrets Operator.
+- [Security & Hardened Architecture](security.md) — DHI Postgres runtime specifics (UID 70, versioned `PGDATA`, read-only rootfs) and Kubernetes PSS `restricted` compliance.
+- [Testing & Validation](testing.md) — Validation workflow across local Compose, Helm linting/rendering, and live Kubernetes clusters.

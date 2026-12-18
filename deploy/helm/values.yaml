@@ -1,52 +1,108 @@
-app:
-  name: lab-service
-  image:
-    repository: docker.io/nginxinc/nginx-unprivileged
-    tag: alpine
-    pullPolicy: IfNotPresent
-  replicaCount: 1
-  port: 8080
-  env: "lab"
-  resources:
-    limits:
-      cpu: 250m
-      memory: 256Mi
-  securityContext:
-    allowPrivilegeEscalation: false
-    readOnlyRootFilesystem: true
-    capabilities:
-      drop:
-        - ALL
-  podAnnotations: {}
-  podSecurityContext:
-    runAsNonRoot: true
-    seccompProfile:
-      type: RuntimeDefault
-    fsGroup: 1031
-  tolerations:
-    - key: "node-role.kubernetes.io/control-plane"
-      operator: "Exists"
-      effect: "NoSchedule"
-    - key: "node-role.kubernetes.io/master"
-      operator: "Exists"
-      effect: "NoSchedule"
+nameOverride: ""
+fullnameOverride: ""
 
-service:
-  name: lab-service
-  type: ClusterIP
-  port: 8080
+image:
+  repository: dhi.io/postgres
+  # Explicit DHI Postgres tag (decoupled from Chart.yaml version/appVersion so semantic-release
+  # chart bumps do not break the image tag).
+  # Examples: 17-debian13, 17-alpine3.21, 18-debian13, 17-debian13-fips
+  tag: "18.7-debian13"
+  pullPolicy: IfNotPresent
 
-ingress:
-  enabled: true
-  name: lab-ingress
-  host: "test.joeckr.dev" # add your own domain
-  className: "nginx"
-  path: /
-  pathType: "Prefix"
+# Required if pulling from a private/authenticated dhi.io registry mirror or account
+imagePullSecrets: []
+
+# Workload controller kind: StatefulSet (recommended for Kubernetes) or Deployment (for podman play kube)
+workloadType: StatefulSet
+
+replicaCount: 1
+
+auth:
+  database: postgres
+  username: postgres
+  # Prefer managing credentials externally (e.g. External Secrets Operator) and setting existingSecret.
+  existingSecret: ""
+  secretKeys:
+    passwordKey: POSTGRES_PASSWORD
+  # Only used when secret.create is true and auth.existingSecret is empty.
+  password: "changeme" # betterleaks:allow
+
+# Additional environment variables (e.g. POSTGRES_INITDB_ARGS, PGDATA)
+extraEnv: []
 
 secret:
-  # Set create: true with data for chart-managed secrets, or provide existingSecret
-  # when managing secrets externally (e.g. External Secrets Operator).
-  create: false
-  existingSecret: ""
+  # Set create: true to have the chart render an Opaque Secret (requires auth.password or secret.data).
+  # Ignored when auth.existingSecret is set.
+  create: true
   data: {}
+
+service:
+  type: ClusterIP
+  port: 5432
+
+persistence:
+  enabled: true
+  # Mounts the parent directory (/var/lib/postgresql) as recommended by DHI so versioned
+  # PGDATA paths (/var/lib/postgresql/<major>/data) persist cleanly across upgrades.
+  mountPath: /var/lib/postgresql
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 10Gi
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+# DHI Postgres runs as UID/GID 70 (postgres) under Kubernetes PSS restricted
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 70
+  runAsGroup: 70
+  fsGroup: 70
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+podAnnotations: {}
+
+livenessProbe:
+  enabled: true
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 6
+
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 6
+
+tolerations:
+  - key: "node-role.kubernetes.io/control-plane"
+    operator: "Exists"
+    effect: "NoSchedule"
+  - key: "node-role.kubernetes.io/master"
+    operator: "Exists"
+    effect: "NoSchedule"
+
+nodeSelector: {}
+affinity: {}
+
+networkPolicy:
+  enabled: false
+  # When empty, allows ingress on port 5432 from pods in the same namespace.
+  ingressFrom: []
