@@ -14,9 +14,9 @@ jobs:
   actionlint:
     permissions:
       contents: read
-    uses: joeckr/ci-templates/.github/workflows/actionlint.yml@b7d7254b4894c0ab3673e08e565c84e393e00679  # v1.25.1
+    uses: joeckr/ci-templates/.github/workflows/actionlint.yml@b55523e643c35fb492416f3008dc4a56d4d5dd64  # v1.26.0
   commitlint:
     permissions:
       contents: read
       pull-requests: read  # required to fetch PR metadata
-    uses: joeckr/ci-templates/.github/workflows/commitlint.yml@b7d7254b4894c0ab3673e08e565c84e393e00679  # v1.25.1
+    uses: joeckr/ci-templates/.github/workflows/commitlint.yml@b55523e643c35fb492416f3008dc4a56d4d5dd64  # v1.26.0
