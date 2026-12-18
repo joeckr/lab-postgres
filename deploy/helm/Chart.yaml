@@ -3,4 +3,4 @@ name: lab-postgres
 description: Hardened Helm chart for Docker Hardened Images (DHI) PostgreSQL
 type: application
 version: 0.1.0
-appVersion: "17-debian13"
+appVersion: "18.7-debian13"
