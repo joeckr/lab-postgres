@@ -1,163 +1,71 @@
-# GitOps with Flux CD, `tofu-controller`, and External Secrets
+# GitOps with Flux CD and External Secrets
 
-This skeleton is designed so **Flux CD** acts as the single GitOps operator for both deployment targets:
-
-- **Kubernetes (`deploy/helm/`)** — Reconciled via Flux `HelmRelease`.
-- **Proxmox VE LXC (`deploy/tofu/proxmox/lxc/` with bundled `ansible/` rendering `helm_chart_ref` to a Quadlet `.kube` unit)** — Published as an OCI module artifact to GHCR (`oci://ghcr.io/<org>/tofu/proxmox/lxc/lab-service`) and reconciled via Flux [`tofu-controller`](https://github.com/flux-iac/tofu-controller) using an Ansible + Helm `tf-runner` image.
-- **Secrets (Both Targets)** — Synced from your secret store into Kubernetes `Secret` objects by **External Secrets Operator (ESO)** and injected into Helm and OpenTofu/Ansible without committing credentials to Git.
-
-```text
-Git Repo (main) — Single Source of Truth: deploy/helm/
-  ├── deploy/helm/       ──> Flux HelmRelease ──> K8s Pod (mounts ESO Secret via existingSecret)
-  └── deploy/tofu/       ──> Flux tofu-controller (Ansible + Helm runner)
-        ├── bpg/proxmox  ──> Provisions/updates Proxmox LXC
-        └── ansible      ──> Renders deploy/helm/ (0600 YAML w/ secrets) + .kube Quadlet + restarts systemd
-                               ▲
-External Secret Store ──> ESO ─┴─> K8s Secrets (Proxmox token, SSH key, app_secrets)
-```
+This chart is designed to be reconciled via **Flux CD** from its published OCI artifact on GHCR, with database credentials injected by **External Secrets Operator (ESO)** so no secrets are committed to Git.
 
 ---
 
-## 1. Syncing Secrets with External Secrets Operator (ESO)
+## 1. Syncing Credentials with External Secrets Operator (ESO)
 
-Create `ExternalSecret` resources in your Flux cluster repo to materialize Kubernetes `Secret` objects:
-
-1. **Proxmox API token** (`proxmox-credentials`) — contains key `proxmox_api_token` (or `PROXMOX_VE_API_TOKEN`).
-2. **SSH private key** (`lab-service-ssh-key`) — contains key `id_ed25519` (mounted as a file into the `tofu-controller` runner pod).
-3. **Application secrets** (`lab-service-secrets`) — contains application key/value pairs:
-   - Used directly by Helm on Kubernetes via `secret.existingSecret: lab-service-secrets`.
-   - Passed to OpenTofu as a JSON-encoded map in key `app_secrets` so Ansible renders them into the Helm `Secret` (`secret.create=true`) inside `/etc/containers/systemd/lab-service.yaml` (`0600`, `no_log: true`) consumed by Podman Quadlet `.kube`.
-
-Example `ExternalSecret` for `app_secrets` (JSON map for `tofu-controller` `varsFrom`):
+Create an `ExternalSecret` that materializes a Kubernetes `Secret` containing `POSTGRES_PASSWORD` (the default `auth.secretKeys.passwordKey`):
 
 ```yaml
 apiVersion: external-secrets.io/v1beta1
 kind: ExternalSecret
 metadata:
-  name: lab-service-tofu-secrets
-  namespace: flux-system
+  name: lab-postgres-credentials
+  namespace: database
 spec:
   refreshInterval: 1h
   secretStoreRef:
     name: cluster-secret-store
     kind: ClusterSecretStore
   target:
-    name: lab-service-tofu-secrets
-    template:
-      data:
-        # Maps directly to OpenTofu `variable "app_secrets"` (map(string)) via varsFrom
-        app_secrets: |
-          {{ dict "API_KEY" .api_key "DB_PASSWORD" .db_password | toJson }}
+    name: lab-postgres-credentials
   data:
-    - secretKey: api_key
+    - secretKey: POSTGRES_PASSWORD
       remoteRef:
-        key: lab-service/config
-        property: api_key
-    - secretKey: db_password
-      remoteRef:
-        key: lab-service/config
-        property: db_password
+        key: lab-postgres/credentials
+        property: password
 ```
 
 ---
 
-## 2. Reconciling Proxmox LXC + Quadlet via Flux `tofu-controller`
+## 2. Reconciling the OCI Chart with Flux CD
 
-Point a Flux `Terraform` custom resource at `./deploy/tofu/proxmox/lxc` using an Ansible-enabled `tf-runner` image:
+Define an `OCIRepository` pointing to the GHCR chart and a `HelmRelease` referencing the ESO-managed secret:
 
 ```yaml
-apiVersion: infra.contrib.fluxcd.io/v1alpha2
-kind: Terraform
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
 metadata:
-  name: lab-service-lxc
+  name: lab-postgres
   namespace: flux-system
 spec:
   interval: 15m
-  approvePlan: auto
-  path: ./deploy/tofu/proxmox/lxc
-  sourceRef:
-    kind: GitRepository
-    name: lab-service
-    namespace: flux-system
-
-  # Use an Ansible-enabled tf-runner image and mount the ESO-managed SSH private key
-  runnerPodTemplate:
-    spec:
-      image: ghcr.io/<your-org>/tf-runner-ansible:<tag>
-      volumes:
-        - name: ssh-key
-          secret:
-            secretName: lab-service-ssh-key
-            defaultMode: 0400
-      volumeMounts:
-        - name: ssh-key
-          mountPath: /etc/ssh-key
-          readOnly: true
-
-  # Non-sensitive configuration
-  vars:
-    - name: proxmox_endpoint
-      value: "https://pve.example.com:8006/"
-    - name: node_name
-      value: "pve"
-    - name: hostname
-      value: "lab-service"
-    - name: template_file_id
-      value: "local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst"
-    - name: ipv4_address
-      value: "192.168.1.50/24"
-    - name: ipv4_gateway
-      value: "192.168.1.1"
-    - name: ssh_public_keys
-      value:
-        - "ssh-ed25519 AAAA... flux-tofu-runner"
-    - name: enable_ansible
-      value: true
-    - name: helm_chart_ref
-      value: "oci://ghcr.io/joeckr/charts/lab-service"
-    - name: helm_chart_version
-      value: "0.4.0"
-    - name: ansible_ssh_private_key_file
-      value: "/etc/ssh-key/id_ed25519"
-
-  # Sensitive inputs injected from ESO-managed Kubernetes Secrets
-  varsFrom:
-    - kind: Secret
-      name: proxmox-credentials       # supplies `proxmox_api_token`
-    - kind: Secret
-      name: lab-service-tofu-secrets  # supplies `app_secrets`
-```
-
-### How Updates Flow Automatically
-
-1. **Chart version or bundled playbook change**:
-   - `main.tf` computes `deploy_config_hash` over `ansible/playbook.yml`, `helm_chart_ref`, `helm_chart_version`, and `publish_port` and passes it to `ansible_playbook`.
-   - When you bump `helm_chart_version` (or update the bundled playbook), Flux `tofu-controller` detects the hash change, runs `ansible-playbook`, re-renders the Helm chart into `/etc/containers/systemd/lab-service.yaml`, updates `lab-service.kube`, and reloads/restarts `lab-service`.
-2. **Secret rotation in ESO**:
-   - ESO updates the Kubernetes `Secret` → `varsFrom` passes the updated `app_secrets` map → OpenTofu re-runs `ansible_playbook` → Ansible re-renders `/etc/containers/systemd/lab-service.yaml` (`0600`, `no_log: true`) with the rotated Helm `Secret` and restarts `lab-service`.
-3. **Container image updates**:
-   - Handled automatically on the LXC by `podman-auto-update.timer` (enabled by Ansible) with automatic rollback if the healthcheck fails.
-
+  url: oci://ghcr.io/joeckr/charts/lab-postgres
+  ref:
+    semver: ">=0.1.0"
 ---
-
-## 3. Reconciling Kubernetes via Flux `HelmRelease`
-
-For Kubernetes clusters, point a Flux `HelmRelease` at the published OCI chart from GHCR (built from `deploy/helm/`) and reference the ESO-managed `Secret` via `secret.existingSecret`:
-
-```yaml
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
-  name: lab-service
-  namespace: default
+  name: lab-postgres
+  namespace: database
 spec:
   interval: 15m
   chartRef:
     kind: OCIRepository
-    name: lab-service
+    name: lab-postgres
     namespace: flux-system
   values:
-    secret:
-      create: false
-      existingSecret: lab-service-secrets
+    image:
+      tag: "17-debian13"
+    auth:
+      database: appdb
+      username: appuser
+      existingSecret: lab-postgres-credentials
+    persistence:
+      size: 20Gi
+    networkPolicy:
+      enabled: true
 ```

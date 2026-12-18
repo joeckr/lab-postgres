@@ -1,22 +1,39 @@
 services:
-  lab-service:
-    container_name: lab-service
-    image: docker.io/nginxinc/nginx-unprivileged:alpine
+  postgres:
+    container_name: lab-postgres
+    image: dhi.io/postgres:18.7-debian13
+    user: "70:70"
+    read_only: true
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     ports:
-      - "8080:8080"
+      - "5432:5432"
     environment:
-      - ENV=lab
-      - LOG_LEVEL=debug
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-changeme}" # betterleaks:allow
     volumes:
-      - lab-data:/tmp/data
+      # Mount parent directory so DHI versioned PGDATA (/var/lib/postgresql/<major>/data) persists cleanly
+      - postgres-data:/var/lib/postgresql
+    tmpfs:
+      - /var/run/postgresql:mode=1777
+      - /tmp:mode=1777
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/ || exit 1"]
+      test:
+        - CMD
+        - pg_isready
+        - -U
+        - postgres
+        - -d
+        - postgres
       interval: 15s
       timeout: 5s
       retries: 3
-      start_period: 5s
+      start_period: 10s
 
 volumes:
-  lab-data:
+  postgres-data:
     driver: local

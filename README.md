@@ -1,31 +1,36 @@
-# skeleton-lab-service
+# lab-postgres
 
-A starter skeleton repository tailored for rapid experimentation, prototyping, and testing of services in a lab environment across local container runtimes, Kubernetes, and Proxmox VE LXC.
-
-> **Note**: This repository intentionally **does NOT include a Dockerfile**. If a custom image build is required, use an OCI image repository (such as `skeleton-oci`). Lab repositories focus on configuring, deploying, and testing upstream or pre-built services.
+Source of truth for deploying **Docker Hardened Images (DHI) PostgreSQL** (`dhi.io/postgres`), centered on a hardened, Kubernetes PSS `restricted`-compliant Helm chart published as an OCI artifact to GHCR via Semantic Release.
 
 ---
 
 ## Features
 
-- **Multi-Target Deployments (`deploy/`)**:
-  - **Helm Chart (`deploy/helm/`)**: Single source of truth for the application workload — deploys directly to Kubernetes with PSS `restricted` defaults (including `readOnlyRootFilesystem: true`), and also renders into a Podman Quadlet `.kube` manifest for LXC/VM hosts.
-  - **OpenTofu (`deploy/tofu/{env}/{target}/`)**: Self-contained, OCI-publishable modules with bundled Ansible rendering `helm_chart_ref` into a Podman Quadlet `.kube` unit:
-    - `deploy/tofu/proxmox/lxc/` — Unprivileged Proxmox VE LXC (`bpg/proxmox` + `ansible/ansible`).
-    - `deploy/tofu/proxmox/oci/` — Experimental Proxmox VE 9.1+ native OCI-to-LXC (`proxmox_oci_image`, no Ansible/Podman).
+- **Hardened Helm Chart (`deploy/helm/`)**:
+  - Deploys `dhi.io/postgres` as a `StatefulSet` with both a `ClusterIP` Service and a headless Service.
+  - Enforces Kubernetes Pod Security Standards (`restricted`): non-root UID/GID `70`, `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, `RuntimeDefault` seccomp, and `automountServiceAccountToken: false`.
+  - Mounts `/var/lib/postgresql` for persistence (matching DHI's versioned `PGDATA` layout `/var/lib/postgresql/<major>/data`) plus `emptyDir` volumes at `/var/run/postgresql` and `/tmp`.
+  - Shell-free `pg_isready` liveness and readiness probes compatible with minimal/distroless DHI images.
+  - External Secrets friendly (`auth.existingSecret`) and optional `NetworkPolicy`.
 - **Local Compose (`compose.yml`)**:
-  - Spin up and test the lab service locally in seconds without requiring a cluster or hypervisor.
-- **Structured Documentation (`docs/`)**:
-  - Dedicated documentation directory for deployment guides, security standards, and testing workflows outside of the root README.
-- **Environment & Tooling (`mise` & `hk`)**:
-  - `mise.toml`: Tool version management (`helm`, `opentofu`, `tflint`, `terraform-docs`, `ansible-lint`, `betterleaks`, `addlicense`, `trivy`, `actionlint`, `shellcheck`, `zizmor`, `hk`, `pkl`, `tombi`, `yamllint`) and task aliases.
-  - `hk.pkl`: Git hooks and checks enforcing Conventional Commits, branch protection, secret scanning (`betterleaks`), Helm linting, OpenTofu formatting/linting/docs (`tofu fmt`, `tflint`, `terraform-docs`), Ansible linting (`ansible-lint`), IaC misconfiguration scanning (`trivy config`), workflow linting (`actionlint`), security audits (`zizmor`), YAML/TOML linting, shell checking (`shellcheck`), and license checks.
-- **GitHub Actions CI (`.github/workflows/`)**:
-  - Reusable workflows powered by [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates) (`v1.25.0`):
-    - `lint.yml`: Lints GitHub Actions workflows (`actionlint`), Ansible playbooks (`ansible-lint`), Conventional Commits (`commitlint`), OpenTofu (`tofu fmt`, `tofu validate`, `tflint`, `terraform-docs`), and shell scripts (`shellcheck`).
-    - `security.yml`: Scans commits and PRs for secret leaks (`betterleaks`), IaC misconfigurations (`trivy-config` across `deploy/`), and workflow security audits (`zizmor`).
-    - `release.yml`: Automated Semantic Versioning, git tagging, release notes, `deploy/helm/Chart.yaml` version syncing, and publishing both the Helm chart and the OpenTofu `proxmox/lxc` module to GHCR as OCI artifacts.
-    - `test_release.yml`: PR dry-run preview for Semantic Versioning, Helm chart packaging, and OpenTofu OCI module packaging.
+  - Spin up `dhi.io/postgres` locally with `read_only: true`, UID/GID `70`, and `cap_drop: [ALL]` for quick verification.
+- **Automated Releases & CI (`.github/workflows/`)**:
+  - Powered by [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates):
+    - `lint.yml`: `actionlint` and `commitlint` (Conventional Commits).
+    - `security.yml`: `betterleaks`, `trivy-config` (`deploy/`), and `zizmor`.
+    - `release.yml`: Semantic Release tagging, `deploy/helm/Chart.yaml` version bump, GitHub Release notes, and OCI Helm chart push to GHCR (`oci://ghcr.io/joeckr/charts/lab-postgres`).
+    - `test_release.yml`: PR dry-run preview for Semantic Release and Helm chart packaging.
+
+---
+
+## Versioning Strategy
+
+This chart uses **independent SemVer versioning** managed by Semantic Release, decoupled from the upstream DHI Postgres image tag:
+
+- `Chart.yaml` `version`: Managed automatically by `semantic-release` from Conventional Commits (`fix:`, `feat:`, `feat!:`).
+- `values.yaml` `image.tag`: Explicitly pins the DHI Postgres image tag (e.g. `17-debian13`, `18-debian13`, `17-debian13-fips`).
+
+Keeping the chart version independent allows chart fixes, schema changes, and security updates to release cleanly without colliding with upstream PostgreSQL version numbers or non-SemVer DHI tag suffixes.
 
 ---
 
@@ -33,10 +38,10 @@ A starter skeleton repository tailored for rapid experimentation, prototyping, a
 
 Extended guides live under [`docs/`](docs/README.md):
 
-- [Deployment Methods](docs/deployment.md) — Local Compose, Helm on Kubernetes, OpenTofu + Ansible (Helm → Quadlet `.kube`) on Proxmox LXC, and adding new deployment targets.
-- [GitOps (Flux CD & External Secrets)](docs/gitops.md) — Reconciling Helm and Proxmox LXC (`tofu-controller` + Ansible runner) with Flux CD and ESO secret injection.
-- [Security & Hardened Architecture](docs/security.md) — Kubernetes PSS `restricted` compliance matrix, Proxmox LXC defaults, and hardened Podman setup.
-- [Testing & Validation](docs/testing.md) — 3-tier container/Kubernetes validation workflow and OpenTofu validation.
+- [Deployment Methods](docs/deployment.md) — Local Compose and Kubernetes via Helm (OCI and local).
+- [GitOps (Flux CD & External Secrets)](docs/gitops.md) — Reconciling the OCI chart with Flux CD and ESO secret injection.
+- [Security & Hardened Architecture](docs/security.md) — DHI Postgres specifics (UID 70, versioned `PGDATA`, read-only rootfs) and Kubernetes PSS `restricted` compliance.
+- [Testing & Validation](docs/testing.md) — Local Compose, `helm lint`/`template`, and live Kubernetes cluster verification.
 
 ---
 
@@ -47,32 +52,24 @@ Extended guides live under [`docs/`](docs/README.md):
 ├── .github/
 │   ├── dependabot.yml
 │   └── workflows/
-│       ├── dependabot-auto-merge.yml
-│       ├── lint.yml                 # Lints workflows, commits, and shell scripts
-│       ├── security.yml             # Scans for secrets and audits workflow security
-│       ├── release.yml              # Semantic release and Helm chart publishing to GHCR
-│       └── test_release.yml         # PR dry-run test for releases and chart packaging
+│       ├── lint.yml                 # Lints workflows and commit messages
+│       ├── security.yml             # Secret scanning, Trivy IaC, and zizmor
+│       ├── release.yml              # Semantic release and OCI Helm chart push to GHCR
+│       └── test_release.yml         # PR dry-run for releases and chart packaging
 ├── deploy/
-│   ├── helm/
-│   │   ├── Chart.yaml               # Helm chart definition (single source of truth)
-│   │   ├── values.yaml              # Default configuration values
-│   │   ├── .helmignore              # Ignore rules for chart packaging
-│   │   └── templates/               # Kubernetes manifests (Deployment, Service, Ingress, Secret)
-│   └── tofu/
-│       └── proxmox/
-│           ├── lxc/                 # Self-contained OCI-publishable Proxmox LXC module + bundled Ansible
-│           │   └── ansible/         # Renders Helm chart to a Podman Quadlet .kube unit
-│           └── oci/                 # Experimental Proxmox VE 9.1+ native OCI-to-LXC module
+│   └── helm/
+│       ├── Chart.yaml               # Helm chart definition
+│       ├── values.yaml              # Default configuration values for dhi.io/postgres
+│       ├── .helmignore              # Ignore rules for chart packaging
+│       └── templates/               # StatefulSet, Service, Secret, NetworkPolicy
 ├── docs/
-│   ├── README.md                    # Documentation index
-│   ├── deployment.md                # Multi-target deployment guides
-│   ├── gitops.md                    # Flux CD, tofu-controller, and External Secrets guide
-│   ├── security.md                  # Hardened container, Podman, and LXC security
-│   └── testing.md                   # Validation and testing tiers
-├── scripts/
-│   └── template.sh                  # Helper script placeholder
-├── compose.yml                      # Local lab service definition
-├── hk.pkl                           # hk git hooks and checks configuration
+│   ├── README.md
+│   ├── deployment.md
+│   ├── gitops.md
+│   ├── security.md
+│   └── testing.md
+├── compose.yml                      # Local DHI Postgres container definition
+├── hk.pkl                           # hk git hooks and checks
 ├── mise.toml                        # Mise tools and tasks
 └── README.md
 ```
@@ -81,43 +78,27 @@ Extended guides live under [`docs/`](docs/README.md):
 
 ## Quick Start & Tasks
 
-### Setup
-
 ```bash
 # Install tools and git hooks
 mise run install
+
+# Lint and render the Helm chart
+mise run helm-l
+mise run helm-t
 ```
-
-### Available Tasks
-
-Run tasks with `mise run <task>`:
 
 | Task | Description | Command |
 |---|---|---|
-| `install` | Install tools, set up git hooks, and apply GitHub repo settings | `hk install --mise` (depends on `repo-settings`) |
-| `repo-settings` | Enable delete-branch-on-merge, security alerts, and branch ruleset via `gh` | `gh repo edit ...` |
+| `install` | Install tools, set up git hooks, and apply GitHub repo settings | `hk install --mise` |
 | `hk` (or `check`) | Run all linters and hook checks | `hk check --all` |
-| `compose` | Start local container stack with Podman Compose | `podman compose up -d` |
+| `compose` | Start local DHI Postgres with Podman Compose | `podman compose up -d` |
 | `down` | Stop local Podman Compose stack | `podman compose down` |
 | `logs` | View Podman Compose logs | `podman compose logs -f` |
-| `play` | Test Helm chart manifests locally with Podman Play Kube | `podman play kube rendered.yaml --publish-all` |
-| `play-d` | Stop and remove Podman Play Kube pods | `podman play kube rendered.yaml --down` |
 | `helm-d` | Build Helm chart dependencies | `helm dependency build deploy/helm/` |
 | `helm-l` | Lint Helm chart | `helm lint deploy/helm/` |
 | `helm-t` | Render Helm chart templates to `rendered.yaml` | `helm template test deploy/helm/ > rendered.yaml` |
 | `helm-i` | Install Helm chart to current Kubernetes cluster | `helm install test deploy/helm/` |
 | `helm-u` | Uninstall Helm chart release from cluster | `helm uninstall test` |
-| `tofu-init [target]` | Initialize OpenTofu for a target (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> init` |
-| `tofu-fmt` | Format all OpenTofu files under `deploy/tofu/` | `tofu fmt -recursive deploy/tofu` |
-| `tofu-validate [target]` | Validate OpenTofu config (target or all targets) | `tofu -chdir=deploy/tofu/<target> validate` |
-| `tofu-plan [target]` | Plan OpenTofu changes (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> plan` |
-| `tofu-apply [target]` | Apply OpenTofu config (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> apply` |
-| `tofu-destroy [target]` | Destroy OpenTofu resources (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> destroy` |
-| `tofu-test [target]` | One-command test deploy using `terraform.tfvars` & `~/.ssh/proxmox_lab` | `tofu init && tofu apply` (default: `proxmox/lxc`) |
-| `tofu-test-d [target]` | Destroy test deployment for a target | `tofu destroy` (default: `proxmox/lxc`) |
-| `tofu-docs [target]` | Regenerate OpenTofu README docs (target or all targets) | `terraform-docs markdown table ...` |
-| `ansible-check [target]` | Dry-run bundled Ansible playbook (default: `proxmox/lxc`) | `ansible-playbook --check --diff ...` |
-| `ansible-deploy [target]` | Deploy Quadlet units with bundled Ansible (default: `proxmox/lxc`) | `ansible-playbook ...` |
 | `trivy-config` | Scan `deploy/` for IaC misconfigurations | `trivy config --severity CRITICAL,HIGH --exit-code 1 deploy` |
 | `trivy-fs` | Scan repository filesystem for security vulnerabilities | `trivy fs .` |
 
@@ -126,18 +107,12 @@ Run tasks with `mise run <task>`:
 ## Conventional Commits & Releases
 
 Commits must follow the [Conventional Commits](https://www.conventionalcommits.org/) specification:
-- `feat: add new feature` -> Triggers a **minor** release (e.g., `v0.1.0` -> `v0.2.0`).
-- `fix: resolve issue` -> Triggers a **patch** release (e.g., `v0.1.0` -> `v0.1.1`).
-- `feat!: breaking change` -> Triggers a **major** release.
-- `chore:`, `docs:`, `ci:`, `test:`, `refactor:` -> Maintenance changes (no release bump).
+- `feat: ...` -> **minor** release (`0.1.0` -> `0.2.0`)
+- `fix: ...` -> **patch** release (`0.1.0` -> `0.1.1`)
+- `feat!: ...` -> **major** release
+- `chore:`, `docs:`, `ci:`, `test:`, `refactor:` -> No release bump
 
-Upon merging to `main`, the `release.yml` workflow automatically computes the next version, updates `version` and `appVersion` in `deploy/helm/Chart.yaml`, creates a Git tag, publishes a GitHub Release, and packages and pushes the Helm chart to GHCR.
-
-## Support
-
-If you find this project useful, consider supporting my work on [Ko-fi](https://ko-fi.com/joeckr):
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/joeckr)
+Merging to `main` triggers `release.yml`, which computes the next semantic version, updates `deploy/helm/Chart.yaml`, creates a Git tag and GitHub Release, and packages and pushes the Helm chart to GHCR.
 
 ## License
 
