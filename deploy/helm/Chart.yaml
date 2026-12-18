@@ -1,5 +1,5 @@
 apiVersion: v2
-name: lab-postgres
+name: postgres
 description: Hardened Helm chart for Docker Hardened Images (DHI) PostgreSQL
 type: application
 version: 0.1.0
