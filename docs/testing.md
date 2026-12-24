@@ -4,7 +4,7 @@
 
 ## 1. Static Checks & Linting
 
-Run all local checks (`helm lint`, `trivy config`, `yamllint`, `actionlint`, `zizmor`, `betterleaks`):
+Run all local checks (`helm lint`, `trivy config`, `yamllint`, `arbitre`, `zizmor`, `betterleaks`):
 
 ```sh
 mise run hk

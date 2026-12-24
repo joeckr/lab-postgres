@@ -16,7 +16,7 @@ Source of truth for deploying **Docker Hardened Images (DHI) PostgreSQL** (`dhi.
   - Spin up `dhi.io/postgres` locally with `read_only: true`, UID/GID `70`, and `cap_drop: [ALL]` for quick verification.
 - **Automated Releases & CI (`.github/workflows/`)**:
   - Powered by [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates):
-    - `lint.yml`: `actionlint` and `commitlint` (Conventional Commits).
+    - `lint.yml`: `arbitre` and `commitlint` (Conventional Commits).
     - `security.yml`: `betterleaks`, `trivy-config` (`deploy/`), and `zizmor`.
     - `release.yml`: Semantic Release tagging, `deploy/helm/Chart.yaml` version bump, GitHub Release notes, and OCI Helm chart push to GHCR (`oci://ghcr.io/joeckr/charts/lab-postgres`).
     - `test_release.yml`: PR dry-run preview for Semantic Release and Helm chart packaging.
@@ -50,7 +50,6 @@ Extended guides live under [`docs/`](docs/README.md):
 ```text
 .
 ├── .github/
-│   ├── dependabot.yml
 │   └── workflows/
 │       ├── lint.yml                 # Lints workflows and commit messages
 │       ├── security.yml             # Secret scanning, Trivy IaC, and zizmor
